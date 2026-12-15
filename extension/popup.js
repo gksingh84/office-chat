@@ -71,14 +71,16 @@ document.addEventListener('DOMContentLoaded', () => {
         window.close(); // Close extension popup after launching floating window
       });
     } else {
-      const width = 430;
-      const height = 720;
-      const left = window.screen.width - width - 40;
-      const top = 60;
+      const screenW = window.screen.availWidth || window.screen.width || 1280;
+      const screenH = window.screen.availHeight || window.screen.height || 800;
+      const width = Math.min(1080, Math.max(820, Math.floor(screenW * 0.78)));
+      const height = Math.min(760, Math.max(620, Math.floor(screenH * 0.84)));
+      const left = Math.max(20, Math.floor((screenW - width) / 2));
+      const top = Math.max(20, Math.floor((screenH - height) / 2));
       window.open(
         targetUrl,
-        'OfficeChatBoxMiniExtensionWindow',
-        `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=no,status=no,toolbar=no,menubar=no`
+        'OfficeChatBoxDesktopWindow',
+        `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no`
       );
       window.close();
     }

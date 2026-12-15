@@ -71,3 +71,11 @@ While `npm start` is running, open a second terminal and run:
 npx localtunnel --port 3000
 ```
 Share the generated link (e.g., `https://xxxx.loca.lt`) with your friends!
+
+---
+
+## 🛡️ User Guide & Data Safety
+
+- **Double encryption on `https://`**: With `https://office-chat-bot.duckdns.org`, messages and documents are encrypted in the browser before leaving the device using **E2EE** (**AES-256-GCM** via Web Crypto API in `public/js/e2ee.js`, plus **ECDH P-256** for 1-on-1 DMs) and wrapped in **HTTPS/WSS TLS**.
+- **Zero plaintext on AWS**: Neither AWS nor anyone intercepting traffic sees the readable text or documents—only encrypted payloads—and no chat files are written to AWS disk or any database.
+- **Strict local office option**: If your company policy forbids data from leaving your office network at all, then instead of AWS, run `npm start` on a PC inside your office Wi-Fi/LAN so traffic stays strictly local.

@@ -123,20 +123,277 @@ body {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(15, 23, 42, 0.35);
-  backdrop-filter: blur(10px);
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 16px;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .modal-overlay.active {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* Modal Card Container (Create Room, Passkey Unlock, Delete Room) */
+.modal-card {
+  width: 100%;
+  max-width: 440px;
+  background: #ffffff !important;
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  border-radius: 20px;
+  padding: 26px 28px;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(226, 232, 240, 0.7);
+  animation: modalScaleUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  box-sizing: border-box;
+}
+
+.modal-card-danger {
+  max-width: 460px;
+}
+
+
+@keyframes modalScaleUp {
+  from {
+    opacity: 0;
+    transform: scale(0.92) translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Modal Header Bar */
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+.modal-header h3 {
+  font-family: var(--font-heading);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-main);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  line-height: 1.25;
+}
+
+.modal-header h3 i {
+  color: var(--primary);
+  font-size: 17px;
+}
+
+.modal-header h3.danger-title {
+  color: #dc2626;
+}
+
+.modal-header h3.danger-title i {
+  color: #dc2626;
+}
+
+.modal-header .closeModal {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  font-size: 14px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.modal-header .closeModal:hover {
+  background: #fee2e2;
+  color: #dc2626;
+  border-color: #fca5a5;
+  transform: rotate(90deg);
+}
+
+/* Modal Form Controls, Inputs & Labels */
+.modal-card .form-group {
+  margin-bottom: 18px;
+}
+
+.modal-card .form-group:last-of-type {
+  margin-bottom: 22px;
+}
+
+.modal-card .form-group label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-bottom: 8px;
+}
+
+.modal-card .form-group label i {
+  color: var(--primary);
+  font-size: 12px;
+}
+
+.label-optional {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-dim);
+  text-transform: none;
+  letter-spacing: normal;
+  margin-left: 2px;
+}
+
+.modal-card input[type="text"],
+.modal-card input[type="password"] {
+  width: 100%;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 12px 14px;
+  font-size: 14px;
+  color: var(--text-main);
+  outline: none;
+  transition: var(--transition);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  box-sizing: border-box;
+}
+
+.modal-card input[type="text"]:focus,
+.modal-card input[type="password"]:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.16);
+}
+
+.modal-card input[type="text"]::placeholder,
+.modal-card input[type="password"]::placeholder {
+  color: #94a3b8;
+  font-size: 13.5px;
+}
+
+.modal-card .input-hint {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 7px;
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.modal-card .input-hint i {
+  color: var(--secondary);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.modal-card .btn-primary {
+  padding: 12px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.modal-card .btn-primary:hover {
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.36);
+  transform: translateY(-1px);
+}
+
+/* Modal Error Badge */
+.modal-card .error-badge {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #dc2626;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-card .error-badge i {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+/* Delete Modal Body Content */
+.modal-body-content {
+  padding: 2px 0 18px 0;
+}
+
+.modal-prompt-text {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-main);
+  margin-bottom: 12px;
+  line-height: 1.5;
+}
+
+.modal-prompt-text strong {
+  color: #dc2626;
+  font-weight: 700;
+}
+
+.modal-warning-text {
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.5;
+  background: #fff1f2;
+  border: 1px solid #ffe4e6;
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.modal-warning-text i {
+  color: #dc2626;
+  margin-top: 2px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.modal-actions-row {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 2px;
+}
+
+.modal-actions-row .btn {
+  padding: 10px 18px;
+  font-size: 13.5px;
+  border-radius: 10px;
 }
 
 /* Auth Card */
@@ -340,6 +597,50 @@ input:focus, textarea:focus {
 .btn-danger-soft:hover {
   background: var(--danger);
   color: #fff;
+}
+
+.btn-danger {
+  background: var(--danger);
+  color: #fff;
+  border: 1px solid rgba(220, 38, 38, 0.4);
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25);
+}
+
+.btn-danger:hover {
+  background: #dc2626;
+  color: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(239, 68, 68, 0.35);
+}
+
+.btn-delete-room-item {
+  color: var(--text-dim);
+  opacity: 0.6;
+  transition: var(--transition);
+  flex-shrink: 0;
+}
+
+.list-item:hover .btn-delete-room-item {
+  opacity: 1;
+}
+
+.btn-delete-room-item:hover {
+  background: var(--danger-soft) !important;
+  color: var(--danger) !important;
+  border-color: rgba(239, 68, 68, 0.3) !important;
+  transform: scale(1.08);
+}
+
+.owner-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: rgba(79, 70, 229, 0.1);
+  color: var(--primary);
+  margin-left: 6px;
+  vertical-align: middle;
+  display: inline-block;
 }
 
 .auth-footer {
@@ -1280,21 +1581,165 @@ input:focus, textarea:focus {
   background: #94a3b8;
 }
 
-/* Responsive Media Queries */
-@media (max-width: 768px) {
+/* Responsive & Desktop App Layout System */
+/* Ensures Left Hand Card (Rooms & Colleagues) & Right Hand Card (Chat) always display side-by-side */
+
+@media (max-width: 960px) and (min-width: 721px) {
   .app-container {
-    padding: 0;
-    gap: 0;
+    padding: 12px;
+    gap: 12px;
   }
   
   .sidebar {
+    width: 270px;
+    border-radius: var(--radius-lg);
+  }
+
+  .sidebar-header {
+    padding: 14px 16px;
+  }
+
+  .avatar {
+    width: 38px;
+    height: 38px;
+    font-size: 15px;
+  }
+
+  .sidebar-tabs {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .tab-btn {
+    padding: 8px 6px;
+    font-size: 12px;
+  }
+
+  .chat-header {
+    padding: 12px 18px;
+  }
+
+  .chat-target-avatar {
+    width: 38px;
+    height: 38px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 720px) and (min-width: 521px) {
+  .app-container {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .sidebar {
+    width: 230px;
+    border-radius: var(--radius-md);
+  }
+
+  .sidebar-header {
+    padding: 12px 14px;
+  }
+
+  .avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 13px;
+  }
+
+  .user-name {
+    font-size: 13.5px;
+  }
+
+  .status-indicator {
+    font-size: 11px;
+  }
+
+  .sidebar-tabs {
+    padding: 6px;
+    gap: 4px;
+  }
+
+  .tab-btn {
+    padding: 7px 4px;
+    font-size: 11.5px;
+  }
+
+  .section-title {
+    padding: 8px 10px 4px;
+    font-size: 11px;
+  }
+
+  .list-item {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+
+  .item-info {
+    gap: 8px;
+  }
+
+  .item-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 12px;
+  }
+
+  .item-name {
+    font-size: 13px;
+  }
+
+  .chat-header {
+    padding: 10px 14px;
+  }
+
+  .chat-header-actions .btn-text {
+    display: none;
+  }
+
+  .chat-header-actions .btn {
+    padding: 8px 10px;
+  }
+
+  .chat-target-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+
+  .chat-header-info h3 {
+    font-size: 15px;
+  }
+
+  .chat-input-area {
+    padding: 10px 12px;
+  }
+
+  .message-form {
+    gap: 6px;
+  }
+}
+
+/* Ultra-compact Mobile Screen (< 520px only) */
+@media (max-width: 520px) {
+  .app-container {
+    padding: 8px;
+    gap: 8px;
+    position: relative;
+  }
+
+  .sidebar {
     position: fixed;
-    inset: 0;
+    top: 8px;
+    left: 8px;
+    bottom: 8px;
+    width: calc(100% - 16px);
+    max-width: 320px;
     z-index: 50;
-    width: 100%;
-    border-radius: 0;
-    transform: translateX(-100%);
-    transition: transform 0.3s ease;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+    transform: translateX(-110%);
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .sidebar.open {
@@ -1302,57 +1747,45 @@ input:focus, textarea:focus {
   }
 
   .chat-area {
-    border-radius: 0;
+    border-radius: var(--radius-lg);
   }
 
-  .mobile-only {
-    display: inline-flex;
+  #mobile-toggle-sidebar {
+    display: inline-flex !important;
   }
 
-  .btn-text {
+  .chat-header-actions .btn-text {
     display: none;
   }
 }
 
-/* Mini Window Desktop Pop-out Widget Mode */
+/* Desktop App Window & Mini Window Mode */
 body.mini-window-mode .app-container {
-  padding: 0;
-  gap: 0;
+  padding: 10px;
+  gap: 10px;
 }
 
 body.mini-window-mode .sidebar {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  width: 100%;
-  border-radius: 0;
-  transform: translateX(-100%);
-  transition: transform 0.3s ease;
-}
-
-body.mini-window-mode .sidebar.open {
-  transform: translateX(0);
+  width: 250px;
+  flex-shrink: 0;
+  border-radius: var(--radius-lg);
+  position: relative;
+  transform: none;
+  display: flex;
 }
 
 body.mini-window-mode .chat-area {
-  border-radius: 0;
+  flex: 1;
+  min-width: 0;
+  border-radius: var(--radius-lg);
 }
 
 body.mini-window-mode #mobile-toggle-sidebar {
-  display: inline-flex !important;
+  display: none !important;
 }
 
-body.mini-window-mode .chat-input-area {
-  padding: 10px 12px;
-}
-
-body.mini-window-mode .message-form {
-  gap: 6px;
-}
-
-body.mini-window-mode .input-actions .btn-icon {
-  width: 32px;
-  height: 32px;
+body.mini-window-mode .btn-text {
+  display: none;
 }
 
 /* Prevent Flash of Login Modal on Page Refresh when Session Exists */
@@ -1365,3 +1798,40 @@ html.has-saved-session #auth-modal {
 html.has-saved-session #app-container {
   display: flex !important;
 }
+
+/* Responsive adjustments for narrow viewports & extension popups */
+@media (max-width: 440px) {
+  .modal-overlay {
+    padding: 12px;
+  }
+
+  .modal-card {
+    padding: 20px 18px 18px 18px;
+    border-radius: 18px;
+    max-width: 100%;
+  }
+
+  .modal-header {
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+  }
+
+  .modal-header h3 {
+    font-size: 15.5px;
+  }
+
+  .modal-card .form-group {
+    margin-bottom: 15px;
+  }
+
+  .modal-card .form-group:last-of-type {
+    margin-bottom: 18px;
+  }
+
+  .modal-card input[type="text"],
+  .modal-card input[type="password"] {
+    padding: 11px 13px;
+    font-size: 13.5px;
+  }
+}
+

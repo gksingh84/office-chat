@@ -123,30 +123,86 @@ document.addEventListener('DOMContentLoaded', () => {
   const inputRoomPasskey = document.getElementById('input-room-passkey');
   const roomPasskeyError = document.getElementById('room-passkey-error');
 
-  // Pop-out Floating Window Launcher Logic
+  const btnDeleteRoom = document.getElementById('btn-delete-room');
+  const deleteRoomModal = document.getElementById('delete-room-modal');
+  const deleteRoomNameDisplay = document.getElementById('delete-room-name-display');
+  const btnCancelDeleteRoom = document.getElementById('btn-cancel-delete-room');
+  const btnConfirmDeleteRoom = document.getElementById('btn-confirm-delete-room');
+  const userGuideModal = document.getElementById('user-guide-modal');
+  const btnUserGuide = document.getElementById('btn-user-guide');
+  const btnUserGuideLogin = document.getElementById('btn-user-guide-login');
+  let pendingDeleteRoomId = null;
+
+  // Desktop Floating Window Launcher Logic (Opens spacious desktop window showing both Left Card & Right Card)
   const launchPopoutWindow = () => {
-    const width = 430;
-    const height = 720;
-    const left = window.screen.width - width - 80;
-    const top = 100;
+    const screenW = window.screen.availWidth || window.screen.width || 1280;
+    const screenH = window.screen.availHeight || window.screen.height || 800;
+    const width = Math.min(1080, Math.max(820, Math.floor(screenW * 0.78)));
+    const height = Math.min(760, Math.max(620, Math.floor(screenH * 0.84)));
+    const left = Math.max(20, Math.floor((screenW - width) / 2));
+    const top = Math.max(20, Math.floor((screenH - height) / 2));
     window.open(
       window.location.href,
-      'OfficeChatBoxMiniWindow',
-      `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=no,status=no,toolbar=no,menubar=no`
+      'OfficeChatBoxDesktopWindow',
+      `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes,status=no,toolbar=no,menubar=no`
     );
   };
 
   if (btnLaunchPopoutLogin) btnLaunchPopoutLogin.addEventListener('click', launchPopoutWindow);
   if (btnPopoutApp) btnPopoutApp.addEventListener('click', launchPopoutWindow);
 
-  // Register PWA Service Worker
+  // Desktop App / PWA Hard Refresh Helper
+  const forceReloadApp = () => {
+    if ('caches' in window) {
+      caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k)))).catch(() => {});
+    }
+    window.location.reload();
+  };
+
+  const btnRefreshApp = document.getElementById('btn-refresh-app');
+  if (btnRefreshApp) {
+    btnRefreshApp.addEventListener('click', (e) => {
+      e.preventDefault();
+      btnRefreshApp.querySelector('i')?.classList.add('fa-spin');
+      setTimeout(forceReloadApp, 250);
+    });
+  }
+
+  // Keyboard shortcut listener for PWA / Popout Windows: F5 or Ctrl+R forces clean reload
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'F5' || (e.ctrlKey && e.key.toLowerCase() === 'r')) {
+      e.preventDefault();
+      forceReloadApp();
+    }
+  });
+
+  // Register PWA Service Worker with Auto-Update Reload
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('/sw.js?v=2.0.0').then((registration) => {
+      registration.update().catch(() => {});
+      registration.onupdatefound = () => {
+        const installingWorker = registration.installing;
+        if (installingWorker) {
+          installingWorker.onstatechange = () => {
+            if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              console.log('[Office-ChatBox] New PWA version active, reloading...');
+              forceReloadApp();
+            }
+          };
+        }
+      };
+    }).catch(() => {});
+
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      console.log('[Office-ChatBox] Controller changed, updating view...');
+      window.location.reload();
+    });
   }
 
   // PWA Installation Prompt Handler
   let deferredPrompt = null;
   const btnPWAInstall = document.getElementById('btn-pwa-install');
+
 
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
@@ -167,10 +223,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Check if running inside small window or PWA mode
-  if (window.innerWidth <= 600 || window.matchMedia('(display-mode: standalone)').matches) {
-    document.body.classList.add('mini-window-mode');
-  }
+  // Screen Layout Mode Handler: Keeps Left Card (Rooms & Colleagues) and Right Card (Chat) side-by-side
+  const updateLayoutMode = () => {
+    if (window.innerWidth < 520) {
+      document.body.classList.add('mobile-drawer-mode');
+    } else {
+      document.body.classList.remove('mobile-drawer-mode');
+      sidebar.classList.remove('open');
+    }
+  };
+  updateLayoutMode();
+  window.addEventListener('resize', updateLayoutMode);
 
   // Toggle Password Visibility
   togglePassBtn.addEventListener('click', () => {
@@ -216,8 +279,65 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => {
       createRoomModal.classList.remove('active');
       roomPasskeyModal.classList.remove('active');
+      if (deleteRoomModal) deleteRoomModal.classList.remove('active');
+      if (userGuideModal) userGuideModal.classList.remove('active');
+      pendingDeleteRoomId = null;
     });
   });
+
+  const openUserGuideModal = () => {
+    if (userGuideModal) userGuideModal.classList.add('active');
+  };
+  if (btnUserGuide) btnUserGuide.addEventListener('click', openUserGuideModal);
+  if (btnUserGuideLogin) btnUserGuideLogin.addEventListener('click', openUserGuideModal);
+  if (userGuideModal) {
+    userGuideModal.addEventListener('click', (e) => {
+      if (e.target === userGuideModal) userGuideModal.classList.remove('active');
+    });
+  }
+
+  if (btnCancelDeleteRoom) {
+    btnCancelDeleteRoom.addEventListener('click', () => {
+      if (deleteRoomModal) deleteRoomModal.classList.remove('active');
+      pendingDeleteRoomId = null;
+    });
+  }
+
+  function openDeleteRoomModal(roomId, roomName) {
+    pendingDeleteRoomId = roomId;
+    if (deleteRoomNameDisplay) {
+      deleteRoomNameDisplay.textContent = `"${roomName || roomId}"`;
+    }
+    if (deleteRoomModal) {
+      deleteRoomModal.classList.add('active');
+    }
+  }
+
+  function updateDeleteRoomButton() {
+    if (!btnDeleteRoom) return;
+
+    if (activeTarget.type === 'room' && activeTarget.id !== 'lobby') {
+      const currentRoomObj = availableRooms.find(r => r.id === activeTarget.id);
+      const createdBy = activeTarget.createdBy || (currentRoomObj && currentRoomObj.createdBy);
+      const isCreator = createdBy && currentUser.username &&
+        (createdBy.toLowerCase() === currentUser.username.toLowerCase());
+
+      if (isCreator) {
+        btnDeleteRoom.classList.remove('hidden');
+      } else {
+        btnDeleteRoom.classList.add('hidden');
+      }
+
+      if (currentRoomObj) {
+        const creatorText = isCreator ? 'You' : (currentRoomObj.createdBy || 'Colleague');
+        chatSubtitle.textContent = currentRoomObj.isPrivate 
+          ? `Private Room • Created by ${creatorText}` 
+          : `Lounge • Created by ${creatorText}`;
+      }
+    } else {
+      btnDeleteRoom.classList.add('hidden');
+    }
+  }
 
   function getUserDeviceToken(username) {
     const key = 'office_device_token_' + (username || 'anon').trim().toLowerCase();
@@ -529,6 +649,39 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
+    socket.on('room_deleted', async ({ roomId, roomName, deletedBy }) => {
+      await ChatDB.clearTargetMessages(roomId);
+
+      if (targetRoomIdInput && targetRoomIdInput.value === roomId) {
+        roomPasskeyModal.classList.remove('active');
+      }
+      if (pendingDeleteRoomId === roomId) {
+        if (deleteRoomModal) deleteRoomModal.classList.remove('active');
+        pendingDeleteRoomId = null;
+      }
+
+      if (activeTarget.type === 'room' && activeTarget.id === roomId) {
+        joinRoom('lobby');
+        appendSystemNotice(`Room "${roomName}" was deleted by its creator (${deletedBy}). Returned to Main Lounge.`);
+        playPopSound();
+      } else if (activeTarget.type === 'room' && activeTarget.id === 'lobby') {
+        appendSystemNotice(`Room "${roomName}" was deleted by ${deletedBy}.`);
+      }
+
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(SESSION_STORAGE_KEY) || '{}');
+        if (saved.roomId === roomId) {
+          saved.roomId = 'lobby';
+          saved.roomPasskey = '';
+          sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(saved));
+        }
+      } catch (e) {}
+
+      availableRooms = availableRooms.filter(r => r.id !== roomId);
+      renderRoomsList();
+      updateDeleteRoomButton();
+    });
+
     socket.on('dm_burned', ({ peerName, burnedBy }) => {
       if (!peerName) return;
       const key = peerName.toLowerCase();
@@ -559,19 +712,34 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderRoomsList() {
     roomsList.innerHTML = '';
     availableRooms.forEach(room => {
+      const isCurrentActive = activeTarget.type === 'room' && activeTarget.id === room.id;
+      const isCreator = currentUser.username && room.createdBy && 
+        (room.createdBy.toLowerCase() === currentUser.username.toLowerCase());
+
       const el = document.createElement('div');
-      el.className = `list-item ${activeTarget.type === 'room' && activeTarget.id === room.id ? 'active' : ''}`;
+      el.className = `list-item ${isCurrentActive ? 'active' : ''}`;
       el.innerHTML = `
         <div class="item-info">
           <div class="item-icon">
             <i class="fa-solid ${room.isPrivate ? 'fa-lock' : 'fa-hashtag'}"></i>
           </div>
           <div>
-            <div class="item-name">${escapeHTML(room.name)}</div>
-            <div class="item-meta">${room.userCount || 0} online</div>
+            <div class="item-name">
+              ${escapeHTML(room.name)}
+              ${isCreator && room.id !== 'lobby' ? '<span class="owner-badge">Creator</span>' : ''}
+            </div>
+            <div class="item-meta">
+              ${room.userCount || 0} online ${isCreator ? '• You' : ''}
+            </div>
           </div>
         </div>
+        ${isCreator && room.id !== 'lobby' ? `
+          <button class="btn-icon-sm btn-delete-room-item" data-room-id="${room.id}" title="Delete Private Room">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        ` : ''}
       `;
+
       el.addEventListener('click', () => {
         if (room.isPrivate) {
           targetRoomIdInput.value = room.id;
@@ -582,8 +750,18 @@ document.addEventListener('DOMContentLoaded', () => {
           joinRoom(room.id);
         }
       });
+
+      const deleteBtn = el.querySelector('.btn-delete-room-item');
+      if (deleteBtn) {
+        deleteBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openDeleteRoomModal(room.id, room.name);
+        });
+      }
+
       roomsList.appendChild(el);
     });
+    updateDeleteRoomButton();
   }
 
   function renderUsersList() {
@@ -620,12 +798,18 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  function joinRoom(roomId, passkey = '') {
+  function joinRoom(roomId, passkey = '', roomName = '') {
     currentRoomPasskey = passkey;
-    socket.emit('join_room', { roomId, roomPasskey: passkey }, async (res) => {
+    socket.emit('join_room', { roomId, roomName: roomName || roomId, roomPasskey: passkey }, async (res) => {
       if (res.success) {
         socket.currentRoomId = res.room.id;
-        activeTarget = { type: 'room', id: res.room.id, name: res.room.name };
+        activeTarget = { 
+          type: 'room', 
+          id: res.room.id, 
+          name: res.room.name, 
+          isPrivate: res.room.isPrivate,
+          createdBy: res.room.createdBy 
+        };
 
         // Save active room to sessionStorage for refresh retention
         sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
@@ -639,6 +823,7 @@ document.addEventListener('DOMContentLoaded', () => {
         chatTitle.textContent = res.room.name;
         chatSubtitle.textContent = '';
         chatTargetIcon.innerHTML = `<i class="fa-solid ${res.room.isPrivate ? 'fa-lock' : 'fa-hashtag'}"></i>`;
+        updateDeleteRoomButton();
 
         chatMessages.innerHTML = '';
 
@@ -675,6 +860,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function startDirectMessage(user) {
     activeTarget = { type: 'user', id: user.id, name: user.username };
+    updateDeleteRoomButton();
 
     // Reset unread count for this peer
     const key = user.username.toLowerCase();
@@ -713,7 +899,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const passkey = newRoomPasskey.value.trim();
     if (!name) return;
 
-    joinRoom(name, passkey);
+    joinRoom(name, passkey, name);
     createRoomModal.classList.remove('active');
   });
 
@@ -723,6 +909,37 @@ document.addEventListener('DOMContentLoaded', () => {
     const passkey = inputRoomPasskey.value.trim();
     joinRoom(roomId, passkey);
   });
+
+  if (btnDeleteRoom) {
+    btnDeleteRoom.addEventListener('click', () => {
+      if (activeTarget.type === 'room' && activeTarget.id !== 'lobby') {
+        openDeleteRoomModal(activeTarget.id, activeTarget.name);
+      }
+    });
+  }
+
+  if (btnConfirmDeleteRoom) {
+    btnConfirmDeleteRoom.addEventListener('click', () => {
+      if (!pendingDeleteRoomId) return;
+
+      btnConfirmDeleteRoom.disabled = true;
+      btnConfirmDeleteRoom.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Deleting...';
+
+      socket.emit('delete_room', { roomId: pendingDeleteRoomId }, (res) => {
+        btnConfirmDeleteRoom.disabled = false;
+        btnConfirmDeleteRoom.innerHTML = '<i class="fa-solid fa-trash-can"></i> Delete Room';
+
+        if (deleteRoomModal) deleteRoomModal.classList.remove('active');
+        pendingDeleteRoomId = null;
+
+        if (res && res.success) {
+          // Handled via room_deleted socket broadcast
+        } else {
+          alert(res?.error || 'Failed to delete room.');
+        }
+      });
+    });
+  }
 
   // 5. MESSAGE SENDING & MEDIA ATTACHMENTS (WITH E2EE ENCRYPTION)
   messageForm.addEventListener('submit', async (e) => {

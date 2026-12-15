@@ -24,8 +24,16 @@ app.use((req, res, next) => {
   next();
 });
 
-// Serve static frontend files
-app.use(express.static(path.join(__dirname, 'public')));
+// Serve static frontend files with fresh cache headers for desktop app & PWA
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders: (res, filePath) => {
+    if (filePath.endsWith('.html') || filePath.endsWith('.js') || filePath.endsWith('.css') || filePath.endsWith('.json')) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    }
+  }
+}));
 app.use(express.json({ limit: '20mb' }));
 
 // Anti-Bruteforce IP Rate Limiter for Passkey Verification
@@ -344,6 +352,7 @@ io.on('connection', (socket) => {
           id: room.id,
           name: room.name,
           isPrivate: room.isPrivate,
+          createdBy: room.createdBy,
           messages: room.messages
         }
       });
@@ -627,7 +636,81 @@ io.on('connection', (socket) => {
     socket.emit('dm_burned', { peerName: recipientUsername, burnedBy: user.username });
   });
 
-  // 7. Explicit Logout (Fired when user clicks Logout button)
+  // 10. Delete Room (Creator only, cannot delete 'lobby')
+  socket.on('delete_room', ({ roomId }, callback) => {
+    if (!isAuthenticated()) return;
+
+    const user = users.get(socket.id);
+    if (!user || !roomId) return;
+
+    const targetRoomId = getRoomId(roomId);
+    if (targetRoomId === 'lobby') {
+      if (typeof callback === 'function') {
+        callback({ success: false, error: 'The Main Lounge cannot be deleted.' });
+      }
+      return;
+    }
+
+    const room = rooms.get(targetRoomId);
+    if (!room) {
+      if (typeof callback === 'function') {
+        callback({ success: false, error: 'Room not found or already deleted.' });
+      }
+      return;
+    }
+
+    // Authorization: Only the user who created this room can delete it
+    if (!room.createdBy || room.createdBy.toLowerCase() !== user.username.toLowerCase()) {
+      if (typeof callback === 'function') {
+        callback({ success: false, error: 'Only the creator of this room can delete it.' });
+      }
+      return;
+    }
+
+    const roomName = room.name || targetRoomId;
+
+    // Move all connected sockets in this room back to 'lobby'
+    const roomSockets = io.sockets.adapter.rooms.get(targetRoomId);
+    if (roomSockets) {
+      for (const socketId of Array.from(roomSockets)) {
+        const s = io.sockets.sockets.get(socketId);
+        if (s) {
+          s.leave(targetRoomId);
+          s.join('lobby');
+        }
+        const u = users.get(socketId);
+        if (u) {
+          u.currentRoom = 'lobby';
+          users.set(socketId, u);
+          const uKey = u.username.toLowerCase();
+          const session = userSessions.get(uKey);
+          if (session) {
+            session.lastRoom = 'lobby';
+          }
+        }
+      }
+    }
+
+    // Remove room from memory
+    rooms.delete(targetRoomId);
+
+    // Notify all clients of room deletion
+    io.emit('room_deleted', {
+      roomId: targetRoomId,
+      roomName: roomName,
+      deletedBy: user.username
+    });
+
+    // Update 'lobby' user list and broadcast refreshed rooms list
+    broadcastRoomUsers('lobby');
+    io.emit('room_created', getPublicRoomsList());
+
+    if (typeof callback === 'function') {
+      callback({ success: true, roomId: targetRoomId });
+    }
+  });
+
+  // 11. Explicit Logout (Fired when user clicks Logout button)
   socket.on('explicit_logout', () => {
     const user = users.get(socket.id);
     if (user) {
@@ -722,6 +805,7 @@ function getPublicRoomsList() {
       id: room.id,
       name: room.name,
       isPrivate: room.isPrivate,
+      createdBy: room.createdBy,
       userCount: io.sockets.adapter.rooms.get(id)?.size || 0
     });
   }

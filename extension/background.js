@@ -14,11 +14,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     
     // Calculate right-hand side screen placement
     chrome.windows.getCurrent((currentWindow) => {
-      const width = 430;
-      const height = 720;
       const screenWidth = currentWindow.width || 1280;
-      const left = Math.max(0, screenWidth - width - 40);
-      const top = 60;
+      const screenHeight = currentWindow.height || 800;
+      const width = Math.min(1080, Math.max(820, Math.floor(screenWidth * 0.78)));
+      const height = Math.min(760, Math.max(620, Math.floor(screenHeight * 0.84)));
+      const left = Math.max(20, Math.floor((screenWidth - width) / 2));
+      const top = Math.max(20, Math.floor((screenHeight - height) / 2));
 
       chrome.windows.create({
         url: targetUrl,
