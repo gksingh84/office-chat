@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  maxHttpBufferSize: 2e7 // 20MB payload limit for ephemeral media sharing
+  maxHttpBufferSize: 2.5e7 // 25MB payload limit to support 10MB files after base64 + E2EE encoding
 });
 
 // Master passkey for app access
@@ -34,7 +34,7 @@ app.use(express.static(path.join(__dirname, 'public'), {
     }
   }
 }));
-app.use(express.json({ limit: '20mb' }));
+app.use(express.json({ limit: '25mb' }));
 
 // Anti-Bruteforce IP Rate Limiter for Passkey Verification
 const passkeyAttempts = new Map(); // IP -> { count, firstAttempt, blockedUntil }
@@ -378,21 +378,13 @@ io.on('connection', (socket) => {
     if (!mediaData) return true;
     if (typeof mediaData !== 'string') return false;
     const lower = mediaData.toLowerCase().trim();
-    
-    // Reject malicious script schemes or raw text/html data URLs
-    if (lower.startsWith('javascript:') || lower.startsWith('vbscript:') || lower.startsWith('data:text/html')) {
+
+    // Reject script URLs; allow any file encoded as a data: URL
+    if (lower.startsWith('javascript:') || lower.startsWith('vbscript:')) {
       return false;
     }
 
-    const safePrefixes = [
-      'data:image/', 'data:audio/', 'data:video/',
-      'data:application/pdf',
-      'data:application/vnd.ms-excel', 'data:application/vnd.openxmlformats-officedocument.spreadsheetml', 'data:text/csv',
-      'data:application/msword', 'data:application/vnd.openxmlformats-officedocument.wordprocessingml',
-      'data:application/vnd.ms-powerpoint', 'data:application/vnd.openxmlformats-officedocument.presentationml',
-      'data:text/plain', 'data:text/markdown', 'data:application/json'
-    ];
-    return safePrefixes.some(prefix => lower.startsWith(prefix));
+    return lower.startsWith('data:');
   }
 
   // 3. Send Message (Room or Direct 1-on-1)

@@ -385,10 +385,10 @@
       <footer class="chat-input-area">
         <form id="message-form" class="message-form">
           <div class="input-actions">
-            <!-- File Attachment Button (Allowed: Excel, PDF, Word, PPT, Image, Text, Audio, Video) -->
-            <label for="image-upload" class="btn-icon" title="Attach Ephemeral File (Excel, PDF, Word, PPT, Image, Text, Audio, Video)">
+            <!-- File Attachment Button (Any file up to 10MB) -->
+            <label for="image-upload" class="btn-icon" title="Attach Ephemeral File (Any file up to 10MB)">
               <i class="fa-solid fa-paperclip"></i>
-              <input type="file" id="image-upload" accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.log,.md,.json,.mp3,.wav,.ogg,.m4a,.aac,.mp4,.webm,.mov,.avi,.mkv" class="hidden-input">
+              <input type="file" id="image-upload" class="hidden-input">
             </label>
 
             <!-- Voice Note Record Button -->
@@ -536,7 +536,6 @@
           <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: #064e3b;">
             <li><strong>Double encryption on <code>https://</code>:</strong> With <code>https://office-chat-bot.duckdns.org</code>, messages and documents are encrypted in the browser before leaving the device using E2EE (<strong>AES-256-GCM</strong> via Web Crypto API in <code>e2ee.js</code>, and <strong>ECDH P-256</strong> for 1-on-1 DMs) and wrapped in <strong>HTTPS/WSS TLS</strong>.</li>
             <li><strong>Zero plaintext on AWS:</strong> Neither AWS nor anyone intercepting traffic sees the readable text or documents—only encrypted payloads—and <strong>no chat files are written to AWS disk</strong> or any database.</li>
-            <li><strong>Strict local network option:</strong> If your company policy forbids data from leaving your office network at all, then instead of AWS, you can run <code>npm start</code> on a PC inside your office Wi-Fi/LAN so traffic stays strictly local.</li>
           </ul>
         </div>
 
@@ -547,7 +546,7 @@
           <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px;">
             <li><strong>Login &amp; Personal PIN:</strong> Enter the team Secret Passkey and your username. Set an optional <strong>Personal User PIN</strong> so you can reclaim your reserved username from another browser or device.</li>
             <li><strong>Rooms &amp; 1-on-1 DMs:</strong> Use the <strong>Rooms</strong> tab to chat in the Lobby or create PIN-protected private rooms, or switch to the <strong>Colleagues</strong> tab to start a private 1-on-1 session.</li>
-            <li><strong>Document &amp; Media Sharing:</strong> Click the paperclip icon (<i class="fa-solid fa-paperclip"></i>) to share PDF, Word, Excel/CSV, PowerPoint, images, audio, video, or text files up to <strong>10 MB</strong>. Files stay strictly in temporary memory.</li>
+            <li><strong>Document &amp; File Sharing:</strong> Click the paperclip icon (<i class="fa-solid fa-paperclip"></i>) to share any type of file up to <strong>10 MB</strong>. Files stay strictly in temporary memory.</li>
             <li><strong>Burn History:</strong> Click <strong>Burn History</strong> anytime to immediately wipe the room's in-memory message buffer for everyone.</li>
           </ul>
         </div>

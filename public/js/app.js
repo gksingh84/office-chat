@@ -1006,18 +1006,6 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Allowed file extensions helper (Excel, PDF, Word, PowerPoint, Image, Text, Audio, Video)
-  const ALLOWED_DOC_EXTENSIONS = [
-    'xls', 'xlsx', 'csv',
-    'pdf',
-    'doc', 'docx',
-    'ppt', 'pptx',
-    'jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp',
-    'txt', 'log', 'md', 'json',
-    'mp3', 'wav', 'ogg', 'm4a', 'aac',
-    'mp4', 'webm', 'mov', 'avi', 'mkv'
-  ];
-
   function getFileTypeCategory(filename, mimeType = '') {
     const ext = (filename.split('.').pop() || '').toLowerCase();
     
@@ -1045,27 +1033,20 @@ document.addEventListener('DOMContentLoaded', () => {
     if (['txt', 'log', 'md', 'json'].includes(ext) || mimeType.startsWith('text/')) {
       return 'text';
     }
-    return null;
+    return 'file';
   }
 
-  // Attachment File Handler
+  // Attachment File Handler (Any file type up to 10MB)
   imageUpload.addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
-    const ext = (file.name.split('.').pop() || '').toLowerCase();
     const category = getFileTypeCategory(file.name, file.type);
-
-    if (!category || !ALLOWED_DOC_EXTENSIONS.includes(ext)) {
-      alert('Not Allowed to send this file.');
-      imageUpload.value = '';
-      clearMediaAttachment();
-      return;
-    }
 
     if (file.size > 10 * 1024 * 1024) {
       alert('File too large. Maximum size is 10MB.');
       imageUpload.value = '';
+      clearMediaAttachment();
       return;
     }
 
