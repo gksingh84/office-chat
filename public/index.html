@@ -534,8 +534,8 @@
             <i class="fa-solid fa-lock"></i> How Your Data Is Protected
           </div>
           <ul style="margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; color: #064e3b;">
-            <li><strong>Double encryption on <code>https://</code>:</strong> With <code>https://office-chat-bot.duckdns.org</code>, messages and documents are encrypted in the browser before leaving the device using E2EE (<strong>AES-256-GCM</strong> via Web Crypto API in <code>e2ee.js</code>, and <strong>ECDH P-256</strong> for 1-on-1 DMs) and wrapped in <strong>HTTPS/WSS TLS</strong>.</li>
-            <li><strong>Zero plaintext on AWS:</strong> Neither AWS nor anyone intercepting traffic sees the readable text or documents—only encrypted payloads—and <strong>no chat files are written to AWS disk</strong> or any database.</li>
+            <li><strong>Locked before it leaves your screen (Double Protection):</strong> Every message, voice note, and file you send on <code>https://office-chat-bot.duckdns.org</code> is scrambled inside your browser <em>before</em> it leaves your device, and sent over a secure <code>https://</code> connection—so only the people in your chat can unlock and read it.</li>
+            <li><strong>Never read or saved on the server:</strong> Neither AWS nor anyone on the network can see your messages or open your shared documents. The server only passes along scrambled data, and <strong>no messages or files are ever saved to a hard drive or database</strong>.</li>
           </ul>
         </div>
 

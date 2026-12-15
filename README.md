@@ -76,6 +76,6 @@ Share the generated link (e.g., `https://xxxx.loca.lt`) with your friends!
 
 ## 🛡️ User Guide & Data Safety
 
-- **Double encryption on `https://`**: With `https://office-chat-bot.duckdns.org`, messages and documents are encrypted in the browser before leaving the device using **E2EE** (**AES-256-GCM** via Web Crypto API in `public/js/e2ee.js`, plus **ECDH P-256** for 1-on-1 DMs) and wrapped in **HTTPS/WSS TLS**.
-- **Zero plaintext on AWS**: Neither AWS nor anyone intercepting traffic sees the readable text or documents—only encrypted payloads—and no chat files are written to AWS disk or any database.
-- **Any file up to 10 MB**: Share any file type (documents, archives, images, audio, video, code, etc.) up to 10 MB per file in temporary memory.
+- **Locked before it leaves your screen (Double Protection)**: Every message, voice note, and file you send on `https://office-chat-bot.duckdns.org` is scrambled inside your browser *before* it leaves your device, and sent over a secure `https://` connection—so only the people in your chat can unlock and read it.
+- **Never read or saved on the server**: Neither AWS nor anyone on the network can see your messages or open your shared documents. The server only passes along scrambled data, and **no messages or files are ever saved to a hard drive or database**.
+- **Any file up to 10 MB**: Share any file type up to 10 MB per file in temporary memory.
