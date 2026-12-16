@@ -76,6 +76,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const userPinInput = document.getElementById('user-pin-input');
   const authError = document.getElementById('auth-error');
   const errorText = document.getElementById('error-text');
+  const btnTakeoverSession = document.getElementById('btn-takeover-session');
   const togglePassBtn = document.getElementById('toggle-pass-btn');
   const btnLaunchPopoutLogin = document.getElementById('btn-launch-popout-login');
 
@@ -359,8 +360,21 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!passkey || !username) return;
 
     authError.classList.add('hidden');
+    if (btnTakeoverSession) btnTakeoverSession.classList.add('hidden');
     initSocketConnection(passkey, username, userPin);
   });
+
+  if (btnTakeoverSession) {
+    btnTakeoverSession.addEventListener('click', () => {
+      const passkey = passkeyInput.value.trim();
+      const username = usernameInput.value.trim();
+      const userPin = userPinInput ? userPinInput.value.trim() : '';
+      if (!passkey || !username) return;
+      authError.classList.add('hidden');
+      btnTakeoverSession.classList.add('hidden');
+      initSocketConnection(passkey, username, userPin, true);
+    });
+  }
 
   // Check for active saved session on Page Refresh or Reopen
   const getSavedSessionData = () => {
@@ -380,7 +394,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initSocketConnection(savedSessionData.passkey, savedSessionData.username, savedSessionData.userPin || '');
   }
 
-  async function initSocketConnection(passkey, username, userPin = '') {
+  async function initSocketConnection(passkey, username, userPin = '', forceTakeover = false) {
     if (socket) socket.disconnect();
 
     const pubKeyJWK = await E2EE.initIdentityKeyPair(username);
@@ -392,8 +406,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     socket.on('connect', () => {
-      socket.emit('authenticate', { passkey, username, userToken, userPin, publicKey: pubKeyJWK }, (res) => {
+      socket.emit('authenticate', { passkey, username, userToken, userPin, publicKey: pubKeyJWK, forceTakeover }, (res) => {
         if (res.success) {
+          if (btnTakeoverSession) btnTakeoverSession.classList.add('hidden');
           currentUser = { id: res.user.id, username: res.user.username, passkey };
           
           const saved = getSavedSessionData();
@@ -427,7 +442,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
           localStorage.removeItem(SESSION_STORAGE_KEY);
           sessionStorage.removeItem(SESSION_STORAGE_KEY);
-          showAuthError(res.error || 'Authentication Failed');
+          showAuthError(res.error || 'Authentication Failed', !!res.canTakeover);
           if (res.requiresPin && userPinInput) {
             userPinInput.focus();
             userPinInput.style.borderColor = 'var(--danger)';
@@ -444,10 +459,14 @@ document.addEventListener('DOMContentLoaded', () => {
     setupSocketListeners();
   }
 
-  function showAuthError(msg) {
+  function showAuthError(msg, allowTakeover = false) {
     document.documentElement.classList.remove('has-saved-session');
     errorText.textContent = msg;
     authError.classList.remove('hidden');
+    if (btnTakeoverSession) {
+      if (allowTakeover) btnTakeoverSession.classList.remove('hidden');
+      else btnTakeoverSession.classList.add('hidden');
+    }
     authModal.classList.add('active');
     appContainer.classList.add('hidden');
   }
@@ -500,6 +519,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // 2. SOCKET EVENT LISTENERS
   function setupSocketListeners() {
+    socket.on('force_logout', ({ reason } = {}) => {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      sessionStorage.removeItem(DM_STORAGE_KEY);
+      dmStore.clear();
+      if (socket) socket.disconnect();
+      showAuthError(reason || 'Logged out because this username signed in from another tab or device.');
+    });
+
     socket.on('online_users', (users) => {
       onlineUsers = users.filter(u => u && u.username && u.username.trim().toLowerCase() !== (currentUser.username || '').trim().toLowerCase());
       onlineCount.textContent = onlineUsers.length;

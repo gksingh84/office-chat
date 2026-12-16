@@ -151,7 +151,7 @@ io.on('connection', (socket) => {
   console.log(`[+] New socket connection: ${socket.id}`);
 
   // 1. Authenticate with Master Passkey & Hybrid Username Ownership Verification
-  socket.on('authenticate', ({ passkey, username, userToken, userPin, publicKey }, callback) => {
+  socket.on('authenticate', ({ passkey, username, userToken, userPin, publicKey, forceTakeover }, callback) => {
     if (passkey !== APP_PASSKEY) {
       if (typeof callback === 'function') {
         callback({ success: false, error: 'Incorrect Passkey! Access Denied.' });
@@ -169,20 +169,7 @@ io.on('connection', (socket) => {
 
     const key = cleanUsername.toLowerCase();
 
-    // 1. Enforce Unique Active Username across all online users
-    for (const [sId, u] of users.entries()) {
-      if (sId !== socket.id && u && u.authenticated && u.username && u.username.trim().toLowerCase() === key) {
-        if (typeof callback === 'function') {
-          callback({ 
-            success: false, 
-            error: `Username "${cleanUsername}" has already been taken. Choose another unique username.` 
-          });
-        }
-        return;
-      }
-    }
-
-    // 2. Permanent Username Reservation & Verification (Auto-expires after 30 days of inactivity)
+    // 1. Permanent Username Reservation & Verification (Auto-expires after 30 days of inactivity)
     let reg = registeredUsers.get(key);
 
     if (reg) {
@@ -196,6 +183,7 @@ io.on('connection', (socket) => {
       }
     }
 
+    let isOwnerVerified = false;
     if (reg) {
       // Username is already permanently registered! Verify ownership token or PIN
       const isTokenValid = userToken && Array.isArray(reg.userTokens) && reg.userTokens.includes(userToken);
@@ -207,7 +195,7 @@ io.on('connection', (socket) => {
         if (typeof callback === 'function') {
           callback({
             success: false,
-            error: needsPin 
+            error: needsPin
               ? `Username "${cleanUsername}" has already been taken. Enter your Personal PIN if this is your reserved alias on a new device.`
               : `Username "${cleanUsername}" has already been taken. Choose another unique username.`,
             requiresPin: needsPin,
@@ -216,7 +204,58 @@ io.on('connection', (socket) => {
         }
         return;
       }
+      isOwnerVerified = true;
+    }
 
+    // 2. Enforce Unique Active Username across online sockets (allow verified owner to take over)
+    const activeSocketIds = [];
+    for (const [sId, u] of users.entries()) {
+      if (sId !== socket.id && u && u.authenticated && u.username && u.username.trim().toLowerCase() === key) {
+        activeSocketIds.push(sId);
+      }
+    }
+
+    if (activeSocketIds.length > 0) {
+      if (!isOwnerVerified) {
+        if (typeof callback === 'function') {
+          callback({
+            success: false,
+            error: `Username "${cleanUsername}" has already been taken. Choose another unique username.`
+          });
+        }
+        return;
+      }
+
+      if (!forceTakeover) {
+        if (typeof callback === 'function') {
+          callback({
+            success: false,
+            canTakeover: true,
+            error: `"${cleanUsername}" is currently active on another tab or device.`
+          });
+        }
+        return;
+      }
+
+      // Disconnect old active session(s) for this verified user cleanly
+      for (const oldId of activeSocketIds) {
+        const oldUser = users.get(oldId);
+        const oldRoom = oldUser ? oldUser.currentRoom : null;
+        users.delete(oldId);
+
+        const oldSocket = io.sockets.sockets.get(oldId);
+        if (oldSocket) {
+          if (oldRoom) oldSocket.leave(oldRoom);
+          oldSocket.emit('force_logout', {
+            reason: 'Logged out because this username signed in from another tab or device.'
+          });
+          oldSocket.disconnect(true);
+        }
+        if (oldRoom) broadcastRoomUsers(oldRoom);
+      }
+    }
+
+    if (reg) {
       // If logging in via valid PIN from a new device, link new userToken
       if (userToken && Array.isArray(reg.userTokens) && !reg.userTokens.includes(userToken)) {
         reg.userTokens.push(userToken);
