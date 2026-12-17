@@ -54,14 +54,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnEnableDesktopAlerts) {
     btnEnableDesktopAlerts.addEventListener('click', async () => {
-      if (!('Notification' in window)) return;
+      if (!('Notification' in window)) {
+        alert('Desktop notifications are not supported in this browser.');
+        return;
+      }
       if (Notification.permission === 'denied') {
-        alert('Desktop notifications are blocked in your browser. Click the site info icon next to the URL and set Notifications to Allow.');
+        alert('Desktop notifications are blocked. Note: Incognito/InPrivate windows block notifications automatically. In a normal browser window, click the site icon next to the URL and allow Notifications.');
         return;
       }
       try {
-        await Notification.requestPermission();
+        const perm = await Notification.requestPermission();
         updateDesktopAlertButton();
+        if (perm === 'granted') {
+          showDesktopPopup('Desktop notifications are enabled!');
+        }
       } catch (e) {}
     });
   }
@@ -110,28 +116,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const showDesktopPopup = async (notifText) => {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const options = {
-      body: notifText,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
-      tag: 'office-chatbox-new-msg-' + Date.now(),
-      renotify: true
-    };
+    const tag = 'office-chatbox-new-msg-' + Date.now();
     try {
-      if ('serviceWorker' in navigator) {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (reg && typeof reg.showNotification === 'function') {
-          await reg.showNotification('Office-ChatBox', options);
-          return;
-        }
-      }
-    } catch (e) {}
-    try {
-      const n = new Notification('Office-ChatBox', options);
+      // Primary path for Desktop browsers (Chrome, Edge, Firefox, Safari)
+      const n = new Notification('Office-ChatBox', {
+        body: notifText,
+        icon: '/icon-192.png',
+        tag
+      });
       n.onclick = () => {
         window.focus();
         n.close();
       };
+      return;
+    } catch (e) {}
+
+    // Fallback for Mobile Chrome / PWA where Notification constructor is disallowed
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && reg.active && typeof reg.showNotification === 'function') {
+          await reg.showNotification('Office-ChatBox', {
+            body: notifText,
+            icon: '/icon-192.png',
+            badge: '/icon-192.png',
+            tag,
+            renotify: true
+          });
+        }
+      }
     } catch (e) {}
   };
 
