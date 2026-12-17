@@ -133,18 +133,74 @@ const rooms = new Map();
 const userSessions = new Map(); // Key: username.toLowerCase() -> { username, lastRoom, disconnectTimer, isExplicitLogout }
 
 // In-memory pending delete/burn sync for users who disconnected/logged out (IDs/names only, zero chat data)
-const pendingUserSync = new Map(); // Key: username.toLowerCase() -> { burnedDMsFrom: Set<string>, deletedMsgIds: Set<string> }
+const pendingUserSync = new Map(); // Key: username.toLowerCase() -> { burnedDMsFrom: Map<string, {peerName, reason}>, deletedMsgIds: Set<string> }
+// Active 1-on-1 DM peer tracking (RAM only, zero message content)
+const dmPeers = new Map(); // Key: username.toLowerCase() -> Set<peerUsernameLower>
+
+function addDmPeer(userA, userB) {
+  if (!userA || !userB) return;
+  const a = String(userA).trim().toLowerCase();
+  const b = String(userB).trim().toLowerCase();
+  if (!a || !b || a === b) return;
+  if (!dmPeers.has(a)) dmPeers.set(a, new Set());
+  if (!dmPeers.has(b)) dmPeers.set(b, new Set());
+  dmPeers.get(a).add(b);
+  dmPeers.get(b).add(a);
+}
+
+function removeDmPeer(userA, userB) {
+  if (!userA || !userB) return;
+  const a = String(userA).trim().toLowerCase();
+  const b = String(userB).trim().toLowerCase();
+  if (dmPeers.has(a)) dmPeers.get(a).delete(b);
+  if (dmPeers.has(b)) dmPeers.get(b).delete(a);
+}
 
 function queuePendingSync(targetKey, type, value) {
   if (!targetKey || !value) return;
   const key = String(targetKey).trim().toLowerCase();
   let entry = pendingUserSync.get(key);
   if (!entry) {
-    entry = { burnedDMsFrom: new Set(), deletedMsgIds: new Set() };
+    entry = { burnedDMsFrom: new Map(), deletedMsgIds: new Set() };
     pendingUserSync.set(key, entry);
   }
-  if (type === 'burn_dm') entry.burnedDMsFrom.add(String(value).trim().toLowerCase());
-  else if (type === 'delete') entry.deletedMsgIds.add(String(value));
+  if (type === 'burn_dm') {
+    const pName = typeof value === 'string' ? value : value.peerName;
+    const reason = typeof value === 'string' ? 'burn' : (value.reason || 'burn');
+    if (pName) {
+      entry.burnedDMsFrom.set(String(pName).trim().toLowerCase(), { peerName: pName, reason });
+    }
+  } else if (type === 'delete') {
+    entry.deletedMsgIds.add(String(value));
+  }
+}
+
+function burnAllUserDMs(userKey, displayUsername, reason = 'logout') {
+  const peers = dmPeers.get(userKey);
+  if (!peers || peers.size === 0) return;
+
+  for (const peerKey of Array.from(peers)) {
+    removeDmPeer(userKey, peerKey);
+
+    let peerSocketId = null;
+    for (const [sId, u] of users.entries()) {
+      if (u && u.authenticated && u.username && u.username.trim().toLowerCase() === peerKey) {
+        peerSocketId = sId;
+        break;
+      }
+    }
+
+    if (peerSocketId) {
+      io.to(peerSocketId).emit('dm_burned', {
+        peerName: displayUsername,
+        burnedBy: displayUsername,
+        reason
+      });
+    } else {
+      queuePendingSync(peerKey, 'burn_dm', { peerName: displayUsername, reason });
+    }
+  }
+  dmPeers.delete(userKey);
 }
 
 // Helper to sanitize room names
@@ -335,7 +391,7 @@ io.on('connection', (socket) => {
         success: true,
         user: { id: socket.id, username: cleanUsername },
         roomsList: getPublicRoomsList(),
-        pendingBurnedDMs: sync ? Array.from(sync.burnedDMsFrom) : [],
+        pendingBurnedDMs: sync ? Array.from(sync.burnedDMsFrom.values()) : [],
         pendingDeletedMessageIds: sync ? Array.from(sync.deletedMsgIds) : []
       });
     }
@@ -500,6 +556,7 @@ io.on('connection', (socket) => {
 
       msgObj.isDirect = true;
       msgObj.recipientName = recipient ? recipient.username : recipientId;
+      addDmPeer(user.username, msgObj.recipientName);
 
       if (recipient) {
         msgObj.recipientId = recipient.id;
@@ -601,15 +658,21 @@ io.on('connection', (socket) => {
         queuePendingSync(targetKey, 'delete', messageId);
       }
     } else {
-      // Room Message Deletion
+      // Room Message Deletion (sender-only)
       const roomId = user.currentRoom;
+      let deletedAllowed = false;
       if (roomId && rooms.has(roomId)) {
         const room = rooms.get(roomId);
         const index = room.messages.findIndex(m => m.id === messageId);
         if (index > -1) {
+          const msg = room.messages[index];
+          const isOwner = msg.senderName && msg.senderName.trim().toLowerCase() === user.username.trim().toLowerCase();
+          if (!isOwner) return;
           room.messages.splice(index, 1);
+          deletedAllowed = true;
         }
       }
+      if (!deletedAllowed) return;
       const targetRoom = user.currentRoom || 'lobby';
       io.to(targetRoom).emit('message_deleted', { messageId, deletedBy: deleterName, roomId: targetRoom, isDirect: false });
     }
@@ -655,17 +718,17 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 8. Burn Room / Wipe Chat History Immediately
+  // 8. Burn Room / Wipe Chat History Immediately (Disabled in Main Lounge 'lobby')
   socket.on('burn_room', () => {
     if (!isAuthenticated()) return;
     const user = users.get(socket.id);
     const roomId = user?.currentRoom;
-    if (!roomId || !rooms.has(roomId)) return;
+    if (!roomId || roomId === 'lobby' || !rooms.has(roomId)) return;
 
     const room = rooms.get(roomId);
     room.messages = [];
     
-    io.to(roomId).emit('room_burned', { roomId, burnedBy: user.username });
+    io.to(roomId).emit('room_burned', { roomId, roomName: room.name, burnedBy: user.username });
   });
 
   // 9. Burn Direct Message / Wipe 1-on-1 DM Chat History for both participants
@@ -674,7 +737,9 @@ io.on('connection', (socket) => {
     const user = users.get(socket.id);
     if (!user || !recipientId) return;
 
+    const myKey = user.username.trim().toLowerCase();
     const targetKey = String(recipientId).trim().toLowerCase();
+    removeDmPeer(myKey, targetKey);
 
     let recipientSocketId = null;
     let recipientUsername = recipientId;
@@ -687,11 +752,11 @@ io.on('connection', (socket) => {
     }
 
     if (recipientSocketId) {
-      io.to(recipientSocketId).emit('dm_burned', { peerName: user.username, burnedBy: user.username });
+      io.to(recipientSocketId).emit('dm_burned', { peerName: user.username, burnedBy: user.username, reason: 'burn' });
     } else {
-      queuePendingSync(targetKey, 'burn_dm', user.username);
+      queuePendingSync(targetKey, 'burn_dm', { peerName: user.username, reason: 'burn' });
     }
-    socket.emit('dm_burned', { peerName: recipientUsername, burnedBy: user.username });
+    socket.emit('dm_burned', { peerName: recipientUsername, burnedBy: user.username, reason: 'burn' });
   });
 
   // 10. Delete Room (Creator only, cannot delete 'lobby')
@@ -794,6 +859,7 @@ io.on('connection', (socket) => {
         broadcastRoomUsers(currentRoom);
       }
 
+      burnAllUserDMs(key, user.username, 'logout');
       users.delete(socket.id);
       broadcastOnlineUsers();
       io.emit('room_created', getPublicRoomsList());
@@ -828,7 +894,7 @@ io.on('connection', (socket) => {
       if (!hasOtherSocket) {
         if (session.disconnectTimer) clearTimeout(session.disconnectTimer);
 
-        // 10-second grace period for F5 refresh or momentary disconnect
+        // 5-second grace period for F5 refresh before treating disconnect as closed tab/browser
         session.disconnectTimer = setTimeout(() => {
           let reconnected = false;
           for (const u of users.values()) {
@@ -847,10 +913,11 @@ io.on('connection', (socket) => {
               });
               broadcastRoomUsers(targetRoom);
             }
+            burnAllUserDMs(key, session.username, 'disconnect');
             userSessions.delete(key);
             broadcastOnlineUsers();
           }
-        }, 10000);
+        }, 5000);
       }
     }
   });

@@ -304,7 +304,29 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  const showToastNotification = (msg) => {
+    try {
+      const existing = document.getElementById('ephemeral-toast-banner');
+      if (existing) existing.remove();
+      const toast = document.createElement('div');
+      toast.id = 'ephemeral-toast-banner';
+      toast.style.cssText = 'position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:9999;background:#0f172a;color:#f8fafc;padding:10px 18px;border-radius:12px;font-size:13px;font-weight:500;box-shadow:0 10px 25px rgba(15,23,42,0.28);display:flex;align-items:center;gap:10px;max-width:90vw;cursor:pointer;';
+      toast.innerHTML = `<i class="fa-solid fa-bell" style="color:#fbbf24;"></i><span>${escapeHTML(msg)}</span>`;
+      toast.addEventListener('click', () => toast.remove());
+      document.body.appendChild(toast);
+      setTimeout(() => { if (toast.parentNode) toast.remove(); }, 6000);
+    } catch (e) {}
+  };
+
   function updateDeleteRoomButton() {
+    if (btnBurnChat) {
+      if (activeTarget.type === 'room' && activeTarget.id === 'lobby') {
+        btnBurnChat.classList.add('hidden');
+      } else {
+        btnBurnChat.classList.remove('hidden');
+      }
+    }
+
     if (!btnDeleteRoom) return;
 
     if (activeTarget.type === 'room' && activeTarget.id !== 'lobby') {
@@ -430,10 +452,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
           // Apply any DM burns/deletions that occurred while temporarily disconnected
           if (Array.isArray(res.pendingBurnedDMs)) {
-            res.pendingBurnedDMs.forEach(peer => {
-              const pKey = String(peer).toLowerCase();
+            res.pendingBurnedDMs.forEach(item => {
+              const pName = typeof item === 'string' ? item : item.peerName;
+              const reason = typeof item === 'string' ? 'burn' : item.reason;
+              if (!pName) return;
+              const pKey = String(pName).toLowerCase();
               dmStore.delete(pKey);
               unreadDMs.delete(pKey);
+              const notice = (reason === 'logout' || reason === 'disconnect')
+                ? `${pName} has logged out of chat — direct chat history deleted.`
+                : `${pName} deleted chat history.`;
+              showToastNotification(notice);
             });
           }
           if (Array.isArray(res.pendingDeletedMessageIds) && res.pendingDeletedMessageIds.length > 0) {
@@ -666,13 +695,15 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    socket.on('room_burned', ({ roomId, burnedBy }) => {
+    socket.on('room_burned', ({ roomId, roomName, burnedBy }) => {
       ChatDB.clearTargetMessages(roomId);
+      const notice = `${burnedBy} deleted chat history`;
       if (activeTarget.type === 'room' && activeTarget.id === roomId) {
         chatMessages.innerHTML = '';
-        appendSystemNotice(`Room History Burned by ${burnedBy}`);
+        appendSystemNotice(notice);
         playPopSound();
       }
+      showToastNotification(`${burnedBy} deleted chat history in ${roomName || roomId}`);
     });
 
     socket.on('room_deleted', async ({ roomId, roomName, deletedBy }) => {
@@ -708,17 +739,31 @@ document.addEventListener('DOMContentLoaded', () => {
       updateDeleteRoomButton();
     });
 
-    socket.on('dm_burned', ({ peerName, burnedBy }) => {
+    socket.on('dm_burned', ({ peerName, burnedBy, reason }) => {
       if (!peerName) return;
       const key = peerName.toLowerCase();
 
-      dmStore.set(key, []);
+      dmStore.delete(key);
+      unreadDMs.delete(key);
+      renderUsersList();
       saveDMStore();
       ChatDB.clearTargetMessages(key);
 
+      const isSelf = currentUser.username && burnedBy &&
+        burnedBy.trim().toLowerCase() === currentUser.username.trim().toLowerCase();
+
+      const notice = isSelf
+        ? `You deleted direct chat history with @${peerName}`
+        : (reason === 'logout' || reason === 'disconnect')
+          ? `${burnedBy} has logged out of chat — direct chat history deleted`
+          : `${burnedBy} deleted direct chat history`;
+
       if (activeTarget.type === 'user' && activeTarget.name.toLowerCase() === key) {
         chatMessages.innerHTML = '';
-        appendSystemNotice(`Direct Chat History Burned by ${burnedBy}`);
+        appendSystemNotice(notice);
+        playPopSound();
+      } else if (!isSelf) {
+        showToastNotification(notice);
         playPopSound();
       }
     });
@@ -1387,11 +1432,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // 7. BURN CHAT & EXPLICIT LOGOUT HANDLER
   btnBurnChat.addEventListener('click', () => {
     if (activeTarget.type === 'room') {
-      if (confirm(`Burn all messages in "${activeTarget.name}" for everyone?`)) {
+      if (activeTarget.id === 'lobby') return;
+      if (confirm(`Delete all messages in "${activeTarget.name}" for everyone?`)) {
         socket.emit('burn_room');
       }
     } else if (activeTarget.type === 'user') {
-      if (confirm(`Burn all direct messages with @${activeTarget.name} for both of you?`)) {
+      if (confirm(`Delete all direct messages with @${activeTarget.name} for both of you?`)) {
         socket.emit('burn_dm', { recipientId: activeTarget.name });
       }
     }
