@@ -40,6 +40,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
   wipeLocalChatTrail();
 
+  const btnEnableDesktopAlerts = document.getElementById('btn-enable-desktop-alerts');
+
+  const updateDesktopAlertButton = () => {
+    if (!btnEnableDesktopAlerts) return;
+    if (!('Notification' in window) || Notification.permission === 'granted') {
+      btnEnableDesktopAlerts.classList.add('hidden');
+    } else {
+      btnEnableDesktopAlerts.classList.remove('hidden');
+    }
+  };
+  updateDesktopAlertButton();
+
+  if (btnEnableDesktopAlerts) {
+    btnEnableDesktopAlerts.addEventListener('click', async () => {
+      if (!('Notification' in window)) return;
+      if (Notification.permission === 'denied') {
+        alert('Desktop notifications are blocked in your browser. Click the site info icon next to the URL and set Notifications to Allow.');
+        return;
+      }
+      try {
+        await Notification.requestPermission();
+        updateDesktopAlertButton();
+      } catch (e) {}
+    });
+  }
+
   // Audio Synth Pop for incoming messages (shared AudioContext unlocked on user gesture)
   let sharedAudioCtx = null;
   const unlockAudioAndNotifications = () => {
@@ -52,7 +78,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {}
     try {
       if ('Notification' in window && Notification.permission === 'default') {
-        Notification.requestPermission().catch(() => {});
+        Notification.requestPermission().then(updateDesktopAlertButton).catch(() => {});
       }
     } catch (e) {}
   };
@@ -82,27 +108,40 @@ document.addEventListener('DOMContentLoaded', () => {
     } catch (e) {}
   };
 
+  const showDesktopPopup = async (notifText) => {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const options = {
+      body: notifText,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      tag: 'office-chatbox-new-msg-' + Date.now(),
+      renotify: true
+    };
+    try {
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        if (reg && typeof reg.showNotification === 'function') {
+          await reg.showNotification('Office-ChatBox', options);
+          return;
+        }
+      }
+    } catch (e) {}
+    try {
+      const n = new Notification('Office-ChatBox', options);
+      n.onclick = () => {
+        window.focus();
+        n.close();
+      };
+    } catch (e) {}
+  };
+
   const notifyIncomingMessage = (notifText) => {
     playPopSound();
-    showToastNotification(notifText);
 
     if (document.hidden || !document.hasFocus()) {
       document.title = '🔔 New Message Received — Office-ChatBox';
+      showDesktopPopup(notifText);
     }
-
-    try {
-      if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
-        const n = new Notification('Office-ChatBox', {
-          body: notifText,
-          icon: '/icon-192.png',
-          tag: 'office-chatbox-new-msg'
-        });
-        n.onclick = () => {
-          window.focus();
-          n.close();
-        };
-      }
-    } catch (e) {}
   };
 
   const resetTabTitle = () => {
@@ -430,6 +469,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     authError.classList.add('hidden');
     if (btnTakeoverSession) btnTakeoverSession.classList.add('hidden');
+    unlockAudioAndNotifications();
     initSocketConnection(passkey, username, userPin);
   });
 
