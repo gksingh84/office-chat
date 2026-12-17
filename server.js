@@ -576,6 +576,8 @@ io.on('connection', (socket) => {
       if (!roomId || !rooms.has(roomId)) return;
 
       const room = rooms.get(roomId);
+      msgObj.roomId = room.id;
+      msgObj.roomName = room.name;
       room.messages.push(msgObj);
       
       // Limit in-memory message history buffer (max 100 per room)

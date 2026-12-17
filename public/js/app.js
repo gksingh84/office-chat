@@ -40,23 +40,80 @@ document.addEventListener('DOMContentLoaded', () => {
 
   wipeLocalChatTrail();
 
-  // Audio Synth Pop for incoming messages
-  const playPopSound = () => {
+  // Audio Synth Pop for incoming messages (shared AudioContext unlocked on user gesture)
+  let sharedAudioCtx = null;
+  const unlockAudioAndNotifications = () => {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(587.33, ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.1);
-      gain.gain.setValueAtTime(0.15, ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + 0.1);
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+        if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+      }
+    } catch (e) {}
+    try {
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
     } catch (e) {}
   };
+
+  document.addEventListener('click', unlockAudioAndNotifications, { once: true });
+  document.addEventListener('keydown', unlockAudioAndNotifications, { once: true });
+
+  const playPopSound = () => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+      if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+
+      const now = sharedAudioCtx.currentTime;
+      const osc = sharedAudioCtx.createOscillator();
+      const gain = sharedAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.12);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.15);
+      osc.connect(gain);
+      gain.connect(sharedAudioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } catch (e) {}
+  };
+
+  const notifyIncomingMessage = (notifText) => {
+    playPopSound();
+    showToastNotification(notifText);
+
+    if (document.hidden || !document.hasFocus()) {
+      document.title = '🔔 New Message Received — Office-ChatBox';
+    }
+
+    try {
+      if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
+        const n = new Notification('Office-ChatBox', {
+          body: notifText,
+          icon: '/icon-192.png',
+          tag: 'office-chatbox-new-msg'
+        });
+        n.onclick = () => {
+          window.focus();
+          n.close();
+        };
+      }
+    } catch (e) {}
+  };
+
+  const resetTabTitle = () => {
+    if (document.title !== 'Office-ChatBox') {
+      document.title = 'Office-ChatBox';
+    }
+  };
+  window.addEventListener('focus', resetTabTitle);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) resetTabTitle();
+  });
 
   // DOM Elements
   const authModal = document.getElementById('auth-modal');
@@ -580,11 +637,11 @@ document.addEventListener('DOMContentLoaded', () => {
     socket.on('new_message', async (msg) => {
       await processDecryption(msg);
 
+      const isMyMessage = (msg.senderId === socket.id) ||
+                          (currentUser.username && msg.senderName && msg.senderName.toLowerCase() === currentUser.username.toLowerCase());
+
       if (msg.isDirect) {
         // Determine peer name
-        const isMyMessage = (msg.senderId === socket.id) || 
-                            (currentUser.username && msg.senderName.toLowerCase() === currentUser.username.toLowerCase());
-        
         const peerName = isMyMessage ? msg.recipientName : msg.senderName;
         if (!peerName) return;
 
@@ -607,12 +664,14 @@ document.addEventListener('DOMContentLoaded', () => {
           if (!chatMessages.querySelector(`[data-id="${msg.id}"]`)) {
             appendMessage(msg);
           }
-          if (!isMyMessage) playPopSound();
         } else {
           const currentCount = unreadDMs.get(key) || 0;
           unreadDMs.set(key, currentCount + 1);
           renderUsersList();
-          if (!isMyMessage) playPopSound();
+        }
+
+        if (!isMyMessage) {
+          notifyIncomingMessage(`New private message received from ${msg.senderName}`);
         }
       } else {
         // Room Message Routing
@@ -621,9 +680,10 @@ document.addEventListener('DOMContentLoaded', () => {
           if (!chatMessages.querySelector(`[data-id="${msg.id}"]`)) {
             appendMessage(msg);
           }
-          if (msg.senderId !== socket.id && msg.senderName.toLowerCase() !== currentUser.username.toLowerCase()) {
-            playPopSound();
-          }
+        }
+        if (!isMyMessage) {
+          const roomLabel = msg.roomName || (activeTarget.type === 'room' ? activeTarget.name : 'Chat Room');
+          notifyIncomingMessage(`New message received in ${roomLabel} from ${msg.senderName}`);
         }
       }
     });
