@@ -13,12 +13,12 @@
 const E2EE = (() => {
   const isSupported = !!(window.crypto && window.crypto.subtle);
 
-  // Key Caches (In-Memory Only)
-  const roomKeys = new Map(); // cacheKey -> CryptoKey (AES-GCM)
-  const dmKeys = new Map();   // peerUsername (lowercase) -> CryptoKey (AES-GCM)
+  // Key Caches (In-Memory Only, Ephemeral per Session)
+  const roomKeys = new Map();       // cacheKey -> CryptoKey (AES-GCM)
+  const dmKeys = new Map();         // peerUsername (lowercase) -> { key: CryptoKey, peerJwk: string }
   
-  let myKeyPair = null;       // { publicKey: CryptoKey, privateKey: CryptoKey }
-  let myPublicKeyJWK = null;  // Exported JWK format sent to server for online colleagues
+  let myKeyPair = null;             // { publicKey: CryptoKey, privateKey: CryptoKey }
+  let myPublicKeyJWK = null;        // Exported JWK format sent to server for online colleagues
 
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -50,42 +50,30 @@ const E2EE = (() => {
   }
 
   /**
-   * Initialize local ECDH P-256 Identity KeyPair for 1-on-1 Direct Messaging (Persisted per user)
+   * Initialize ephemeral ECDH P-256 Identity KeyPair in RAM only (never persisted to disk)
    */
-  async function initIdentityKeyPair(username = 'default') {
+  async function initIdentityKeyPair() {
     if (!isSupported) return null;
     try {
-      if (window.ChatDB && username) {
-        const savedJWKs = await ChatDB.getUserKeys(username);
-        if (savedJWKs && savedJWKs.publicJWK && savedJWKs.privateJWK) {
-          const pubKey = await window.crypto.subtle.importKey(
-            'jwk', savedJWKs.publicJWK, { name: 'ECDH', namedCurve: 'P-256' }, true, []
-          );
-          const privKey = await window.crypto.subtle.importKey(
-            'jwk', savedJWKs.privateJWK, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']
-          );
-          myKeyPair = { publicKey: pubKey, privateKey: privKey };
-          myPublicKeyJWK = savedJWKs.publicJWK;
-          return myPublicKeyJWK;
-        }
-      }
-
       myKeyPair = await window.crypto.subtle.generateKey(
         { name: 'ECDH', namedCurve: 'P-256' },
         true, // exportable public key
         ['deriveKey']
       );
       myPublicKeyJWK = await window.crypto.subtle.exportKey('jwk', myKeyPair.publicKey);
-      const privJWK = await window.crypto.subtle.exportKey('jwk', myKeyPair.privateKey);
-
-      if (window.ChatDB && username) {
-        await ChatDB.saveUserKeys(username, { publicJWK: myPublicKeyJWK, privateJWK: privJWK });
-      }
+      dmKeys.clear();
       return myPublicKeyJWK;
     } catch (e) {
       console.error('[E2EE] Failed to generate ECDH identity keypair:', e);
       return null;
     }
+  }
+
+  function clearKeys() {
+    roomKeys.clear();
+    dmKeys.clear();
+    myKeyPair = null;
+    myPublicKeyJWK = null;
   }
 
   function getMyPublicKeyJWK() {
@@ -140,7 +128,9 @@ const E2EE = (() => {
   async function getDMKey(peerUsername, peerPublicKeyJWK) {
     if (!isSupported || !myKeyPair || !peerPublicKeyJWK) return null;
     const cleanPeer = String(peerUsername).toLowerCase().trim();
-    if (dmKeys.has(cleanPeer)) return dmKeys.get(cleanPeer);
+    const peerJwk = JSON.stringify(peerPublicKeyJWK);
+    const cached = dmKeys.get(cleanPeer);
+    if (cached && cached.peerJwk === peerJwk) return cached.key;
 
     try {
       const importedPeerPublicKey = await window.crypto.subtle.importKey(
@@ -162,7 +152,7 @@ const E2EE = (() => {
         ['encrypt', 'decrypt']
       );
 
-      dmKeys.set(cleanPeer, sharedAesKey);
+      dmKeys.set(cleanPeer, { key: sharedAesKey, peerJwk });
       return sharedAesKey;
     } catch (e) {
       console.error(`[E2EE] Failed to derive ECDH DM key for ${peerUsername}:`, e);
@@ -230,6 +220,7 @@ const E2EE = (() => {
     getRoomKey,
     getDMKey,
     encryptPayload,
-    decryptPayload
+    decryptPayload,
+    clearKeys
   };
 })();

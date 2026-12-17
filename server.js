@@ -132,6 +132,21 @@ const rooms = new Map();
 // Persistent User Sessions Map to track room state & suppress F5 page refresh leave/join notices
 const userSessions = new Map(); // Key: username.toLowerCase() -> { username, lastRoom, disconnectTimer, isExplicitLogout }
 
+// In-memory pending delete/burn sync for users who disconnected/logged out (IDs/names only, zero chat data)
+const pendingUserSync = new Map(); // Key: username.toLowerCase() -> { burnedDMsFrom: Set<string>, deletedMsgIds: Set<string> }
+
+function queuePendingSync(targetKey, type, value) {
+  if (!targetKey || !value) return;
+  const key = String(targetKey).trim().toLowerCase();
+  let entry = pendingUserSync.get(key);
+  if (!entry) {
+    entry = { burnedDMsFrom: new Set(), deletedMsgIds: new Set() };
+    pendingUserSync.set(key, entry);
+  }
+  if (type === 'burn_dm') entry.burnedDMsFrom.add(String(value).trim().toLowerCase());
+  else if (type === 'delete') entry.deletedMsgIds.add(String(value));
+}
+
 // Helper to sanitize room names
 function getRoomId(name) {
   return name.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '-');
@@ -312,11 +327,16 @@ io.on('connection', (socket) => {
       publicKey: publicKey || null
     });
 
+    const sync = pendingUserSync.get(key);
+    if (sync) pendingUserSync.delete(key);
+
     if (typeof callback === 'function') {
       callback({
         success: true,
         user: { id: socket.id, username: cleanUsername },
-        roomsList: getPublicRoomsList()
+        roomsList: getPublicRoomsList(),
+        pendingBurnedDMs: sync ? Array.from(sync.burnedDMsFrom) : [],
+        pendingDeletedMessageIds: sync ? Array.from(sync.deletedMsgIds) : []
       });
     }
 
@@ -567,13 +587,18 @@ io.on('connection', (socket) => {
       const myKey = user.username.trim().toLowerCase();
       const payload = { messageId, deletedBy: deleterName, isDirect: true };
 
+      let recipientOnline = false;
       for (const [sId, u] of users.entries()) {
         if (u && u.username) {
           const uKey = u.username.trim().toLowerCase();
           if (uKey === targetKey || uKey === myKey || sId === recipientId) {
             io.to(sId).emit('message_deleted', payload);
+            if (uKey === targetKey) recipientOnline = true;
           }
         }
+      }
+      if (!recipientOnline && targetKey && targetKey !== myKey) {
+        queuePendingSync(targetKey, 'delete', messageId);
       }
     } else {
       // Room Message Deletion
@@ -663,6 +688,8 @@ io.on('connection', (socket) => {
 
     if (recipientSocketId) {
       io.to(recipientSocketId).emit('dm_burned', { peerName: user.username, burnedBy: user.username });
+    } else {
+      queuePendingSync(targetKey, 'burn_dm', user.username);
     }
     socket.emit('dm_burned', { peerName: recipientUsername, burnedBy: user.username });
   });

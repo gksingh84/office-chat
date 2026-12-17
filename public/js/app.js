@@ -19,36 +19,26 @@ document.addEventListener('DOMContentLoaded', () => {
   let currentMediaAttachment = null;
   let currentRoomPasskey = '';
 
-  // Client-side Storage for 1-on-1 Direct Messages (Persists on F5 refresh, wiped when tab closes)
+  // In-Memory Only Storage for 1-on-1 Direct Messages (Zero browser disk/storage persistence)
   const dmStore = new Map(); // Key: lowerCasePeerUsername -> Array of msgObj
   const unreadDMs = new Map(); // Key: lowerCasePeerUsername -> count
 
   const SESSION_STORAGE_KEY = 'office_chatbox_session';
   const DM_STORAGE_KEY = 'office_chatbox_dm_store';
 
-  const saveDMStore = () => {
+  const saveDMStore = () => {};
+
+  const wipeLocalChatTrail = () => {
     try {
-      const obj = {};
-      for (const [key, val] of dmStore.entries()) {
-        obj[key] = val;
-      }
-      sessionStorage.setItem(DM_STORAGE_KEY, JSON.stringify(obj));
-    } catch(e) {}
+      sessionStorage.removeItem(DM_STORAGE_KEY);
+      localStorage.removeItem(DM_STORAGE_KEY);
+    } catch (e) {}
+    if (window.ChatDB && typeof ChatDB.clearAllHistory === 'function') {
+      ChatDB.clearAllHistory();
+    }
   };
 
-  const loadDMStore = () => {
-    try {
-      const saved = sessionStorage.getItem(DM_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        for (const [key, val] of Object.entries(parsed)) {
-          dmStore.set(key, val);
-        }
-      }
-    } catch(e) {}
-  };
-
-  loadDMStore();
+  wipeLocalChatTrail();
 
   // Audio Synth Pop for incoming messages
   const playPopSound = () => {
@@ -437,6 +427,22 @@ document.addEventListener('DOMContentLoaded', () => {
           appContainer.classList.remove('hidden');
 
           availableRooms = res.roomsList;
+
+          // Apply any DM burns/deletions that occurred while temporarily disconnected
+          if (Array.isArray(res.pendingBurnedDMs)) {
+            res.pendingBurnedDMs.forEach(peer => {
+              const pKey = String(peer).toLowerCase();
+              dmStore.delete(pKey);
+              unreadDMs.delete(pKey);
+            });
+          }
+          if (Array.isArray(res.pendingDeletedMessageIds) && res.pendingDeletedMessageIds.length > 0) {
+            const delSet = new Set(res.pendingDeletedMessageIds);
+            for (const [peer, list] of dmStore.entries()) {
+              dmStore.set(peer, list.filter(m => !delSet.has(m.id)));
+            }
+          }
+
           renderRoomsList();
           joinRoom(targetRoom, targetPasskey);
         } else {
@@ -522,8 +528,11 @@ document.addEventListener('DOMContentLoaded', () => {
     socket.on('force_logout', ({ reason } = {}) => {
       localStorage.removeItem(SESSION_STORAGE_KEY);
       sessionStorage.removeItem(SESSION_STORAGE_KEY);
-      sessionStorage.removeItem(DM_STORAGE_KEY);
       dmStore.clear();
+      unreadDMs.clear();
+      chatMessages.innerHTML = '';
+      if (E2EE && typeof E2EE.clearKeys === 'function') E2EE.clearKeys();
+      wipeLocalChatTrail();
       if (socket) socket.disconnect();
       showAuthError(reason || 'Logged out because this username signed in from another tab or device.');
     });
@@ -532,13 +541,6 @@ document.addEventListener('DOMContentLoaded', () => {
       onlineUsers = users.filter(u => u && u.username && u.username.trim().toLowerCase() !== (currentUser.username || '').trim().toLowerCase());
       onlineCount.textContent = onlineUsers.length;
       renderUsersList();
-
-      // Cache colleagues' ECDH Public Keys in IndexedDB for offline DM decryption
-      onlineUsers.forEach(u => {
-        if (u.username && u.publicKey) {
-          ChatDB.savePeerPublicKey(u.username, u.publicKey);
-        }
-      });
     });
 
     socket.on('room_created', (rooms) => {
@@ -558,7 +560,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!peerName) return;
 
         const key = peerName.toLowerCase();
-        await ChatDB.saveMessage(msg, key);
 
         if (!dmStore.has(key)) {
           dmStore.set(key, []);
@@ -586,9 +587,6 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       } else {
         // Room Message Routing
-        const roomId = msg.roomId || socket.currentRoomId || 'lobby';
-        await ChatDB.saveMessage(msg, roomId);
-
         const isForCurrentRoom = activeTarget.type === 'room' && activeTarget.id === socket.currentRoomId;
         if (isForCurrentRoom) {
           if (!chatMessages.querySelector(`[data-id="${msg.id}"]`)) {
@@ -855,20 +853,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         chatMessages.innerHTML = '';
 
-        // 1. Load persistent history from local IndexedDB
-        const localHistory = await ChatDB.getMessagesForTarget(res.room.id);
-        for (const msg of localHistory) {
-          await processDecryption(msg);
-          if (!chatMessages.querySelector(`[data-id="${msg.id}"]`)) {
-            appendMessage(msg);
-          }
-        }
-
-        // 2. Merge incoming room buffer from server
+        // Load active room buffer from server RAM (zero local disk history)
         if (res.room.messages) {
           for (const msg of res.room.messages) {
             await processDecryption(msg);
-            await ChatDB.saveMessage(msg, res.room.id);
             if (!chatMessages.querySelector(`[data-id="${msg.id}"]`)) {
               appendMessage(msg);
             }
@@ -902,8 +890,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     chatMessages.innerHTML = '';
 
-    // Load DM History from local IndexedDB
-    const localHistory = await ChatDB.getMessagesForTarget(key);
+    // Load active DM messages from in-memory session RAM only
+    const localHistory = dmStore.get(key) || [];
     for (const msg of localHistory) {
       await processDecryption(msg);
       if (!chatMessages.querySelector(`[data-id="${msg.id}"]`)) {
@@ -1016,8 +1004,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (res.success) {
         if (res.message) {
           await processDecryption(res.message);
-          const targetKey = activeTarget.type === 'user' ? activeTarget.name : activeTarget.id;
-          await ChatDB.saveMessage(res.message, targetKey);
         }
 
         messageInput.value = '';
@@ -1418,8 +1404,11 @@ document.addEventListener('DOMContentLoaded', () => {
         document.documentElement.classList.remove('has-saved-session');
         localStorage.removeItem(SESSION_STORAGE_KEY);
         sessionStorage.removeItem(SESSION_STORAGE_KEY);
-        sessionStorage.removeItem(DM_STORAGE_KEY);
         dmStore.clear();
+        unreadDMs.clear();
+        chatMessages.innerHTML = '';
+        if (E2EE && typeof E2EE.clearKeys === 'function') E2EE.clearKeys();
+        wipeLocalChatTrail();
         if (socket) socket.disconnect();
         appContainer.classList.add('hidden');
         authModal.classList.add('active');
@@ -1438,6 +1427,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   window.addEventListener('beforeunload', () => {
+    dmStore.clear();
+    unreadDMs.clear();
+    chatMessages.innerHTML = '';
+    if (E2EE && typeof E2EE.clearKeys === 'function') E2EE.clearKeys();
+    wipeLocalChatTrail();
     if (socket) socket.disconnect();
   });
 });
